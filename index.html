@@ -1,0 +1,348 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>보호자용 로봇 연동 앱 (웹)</title>
+  <style>
+    :root{
+      --bg:#0b0b0b; --card:#141414; --border:#242424; --text:#fff; --muted:rgba(255,255,255,.78);
+      --danger:#b00020; --primary:#1e4fff; --ok:#00a86b; --gray:#444;
+      --cell:#222; --block:#555; --route:#2a2a2a; --dest:#ff8c00;
+    }
+    *{box-sizing:border-box}
+    body{margin:0;font-family:system-ui, -apple-system, Segoe UI, Roboto, "Noto Sans KR", sans-serif;background:var(--bg);color:var(--text)}
+    .wrap{max-width:980px;margin:0 auto;padding:16px;display:flex;flex-direction:column;gap:12px}
+    h1{margin:0;font-size:18px;font-weight:900}
+    .btn{width:100%;border:0;border-radius:16px;padding:14px 16px;color:#fff;font-weight:900;cursor:pointer}
+    .btn small{display:block;margin-top:6px;font-weight:600;color:rgba(255,255,255,.85)}
+    .danger{background:var(--danger)}
+    .primary{background:var(--primary)}
+    .card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:10px}
+    .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+    .meta{font-size:12px;color:rgba(255,255,255,.9)}
+    .desc{font-size:12px;color:var(--muted);line-height:1.4}
+    .grid{display:flex;flex-direction:column;gap:4px;align-self:center;padding:6px 0}
+    .gridrow{display:flex;gap:4px}
+    .cell{
+      width:28px;height:28px;border-radius:7px;border:1px solid #2c2c2c;background:var(--cell);
+      display:flex;align-items:center;justify-content:center;cursor:pointer;
+      font-weight:900;font-size:12px;color:#fff;user-select:none;
+    }
+    .cell.block{background:var(--block);cursor:not-allowed}
+    .cell.route{background:var(--route)}
+    .cell.robot{background:var(--ok)}
+    .cell.dest{background:var(--dest)}
+    .btnrow{display:flex;gap:10px}
+    .mid{flex:1;border:0;border-radius:12px;padding:12px;color:#fff;font-weight:900;cursor:pointer}
+    .start{background:var(--ok)}
+    .cancel{background:var(--gray)}
+    .box{background:#101010;border:1px solid #222;border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:6px}
+    .box .t{font-weight:900}
+    .box .p{font-size:12px;color:rgba(255,255,255,.82);line-height:1.4}
+    .steps{font-size:12px;color:rgba(255,255,255,.85);line-height:1.55}
+    .footer{font-size:11px;color:rgba(255,255,255,.6);line-height:1.4}
+
+    /* modal */
+    .overlay{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center;padding:16px}
+    .overlay.show{display:flex}
+    .modal{width:min(520px,100%);background:#121212;border:1px solid #2a2a2a;border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:10px}
+    .modal h2{margin:0;font-size:16px}
+    .modal .big{font-size:28px;font-weight:1000;letter-spacing:1px}
+    .modal .hint{font-size:12px;color:var(--muted);line-height:1.4}
+    .modal .actions{display:flex;gap:10px;flex-wrap:wrap}
+    .aBtn{
+      display:inline-flex;align-items:center;justify-content:center;text-decoration:none;
+      border-radius:12px;padding:10px 12px;font-weight:900;border:1px solid #2a2a2a;background:#1b1b1b;color:#fff;cursor:pointer;
+    }
+    .aBtn.d{background:var(--danger);border-color:#7a0016}
+    .aBtn.p{background:var(--primary);border-color:#173bcc}
+    input{outline:none}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>보호자용 로봇 연동 앱 (웹 버전 · 링크 클릭 즉시 실행)</h1>
+
+    <button class="btn danger" id="emergencyBtn">
+      비상 버튼
+      <small>누르면 “119 연결 화면” 팝업을 띄움</small>
+    </button>
+
+    <button class="btn primary" id="guardianBtn">
+      보호자 연락
+      <small>누르면 “보호자 전화 연결 화면” 팝업을 띄움</small>
+    </button>
+
+    <div class="card">
+      <div>
+        <div style="font-weight:900;font-size:16px;margin-bottom:6px">가상 지도에서 목적지 지정</div>
+        <div class="desc">보호자가 목적지 칸을 클릭 → “길 안내 시작” 누르면 최단 경로 계산 → (로봇 연동 데이터 전송 자리 포함)</div>
+      </div>
+
+      <div class="row">
+        <div class="meta" id="robotPosText">로봇 위치: (0, 0)</div>
+        <div class="meta" id="destText">목적지: 미선택</div>
+      </div>
+
+      <div class="grid" id="grid"></div>
+
+      <div class="btnrow">
+        <button class="mid start" id="startBtn">길 안내 시작</button>
+        <button class="mid cancel" id="cancelBtn">길 안내 취소하기</button>
+      </div>
+
+      <div class="box">
+        <div class="t">상태</div>
+        <div class="p" id="status">대기 중</div>
+      </div>
+
+      <div class="box" id="stepsBox" style="display:none">
+        <div class="t">안내 단계(보호자용 표시)</div>
+        <div class="steps" id="steps"></div>
+      </div>
+
+      <div class="footer">
+        ※ “연동”은 실제 로봇을 몰라도 괜찮게 만들어둠. 나중에 로봇이 서버/블루투스로 받게 하려면 sendPathToRobot()만 바꾸면 됨.
+      </div>
+    </div>
+  </div>
+
+  <!-- 119 modal -->
+  <div class="overlay" id="modal119" aria-hidden="true">
+    <div class="modal" role="dialog" aria-modal="true" aria-label="119 연결 화면">
+      <h2>119 연결 화면</h2>
+      <div class="big">119</div>
+      <div class="hint">
+        모바일이면 아래 버튼을 누르면 전화 앱이 뜰 수 있어. (PC에선 환경에 따라 전화 연결이 안 될 수도 있어서, 이 화면 자체가 “연결 화면” 역할을 해.)
+      </div>
+      <div class="actions">
+        <a class="aBtn d" href="tel:119">전화 앱 열기 (tel:119)</a>
+        <button class="aBtn" id="copy119" type="button">번호 복사</button>
+        <button class="aBtn" id="close119" type="button">닫기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- guardian modal -->
+  <div class="overlay" id="modalG" aria-hidden="true">
+    <div class="modal" role="dialog" aria-modal="true" aria-label="보호자 전화 연결 화면">
+      <h2>보호자 전화 연결 화면</h2>
+      <div class="hint">보호자 번호를 바꾸고 싶으면 아래 입력칸에서 수정해도 됨.</div>
+      <input id="gPhone" value="01012345678" inputmode="tel" aria-label="보호자 전화번호" style="padding:10px 12px;border-radius:12px;border:1px solid #2a2a2a;background:#0f0f0f;color:#fff;font-weight:800;font-size:14px" />
+      <div class="big" id="gBig">01012345678</div>
+      <div class="actions">
+        <a class="aBtn p" id="gCall" href="tel:01012345678">전화 앱 열기</a>
+        <button class="aBtn" id="gCopy" type="button">번호 복사</button>
+        <button class="aBtn" id="closeG" type="button">닫기</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ===== 가상 지도 설정 =====
+    const GRID_SIZE = 10;
+    const grid = Array.from({ length: GRID_SIZE }, () => Array(GRID_SIZE).fill(0));
+
+    // 장애물 고정 배치
+    const blocks = [
+      { x: 3, y: 1 }, { x: 3, y: 2 }, { x: 3, y: 3 }, { x: 3, y: 4 },
+      { x: 6, y: 5 }, { x: 6, y: 6 }, { x: 6, y: 7 },
+      { x: 1, y: 7 }, { x: 2, y: 7 }, { x: 3, y: 7 },
+    ];
+    blocks.forEach(b => grid[b.y][b.x] = 1);
+
+    // 로봇 위치(가상)
+    const robotPos = { x: 0, y: 0 };
+    let destination = null;
+    let route = null;
+
+    const elGrid = document.getElementById("grid");
+    const elRobotPos = document.getElementById("robotPosText");
+    const elDest = document.getElementById("destText");
+    const elStatus = document.getElementById("status");
+    const elStepsBox = document.getElementById("stepsBox");
+    const elSteps = document.getElementById("steps");
+
+    function keyOf(c){ return `${c.x},${c.y}`; }
+    function inBounds(c){ return c.x>=0 && c.y>=0 && c.x<GRID_SIZE && c.y<GRID_SIZE; }
+    function neighbors(c){
+      return [
+        {x:c.x+1,y:c.y},{x:c.x-1,y:c.y},{x:c.x,y:c.y+1},{x:c.x,y:c.y-1}
+      ].filter(inBounds);
+    }
+
+    // BFS 최단경로
+    function shortestPathBFS(grid, start, goal){
+      if (grid[start.y][start.x]===1) return null;
+      if (grid[goal.y][goal.x]===1) return null;
+
+      const q=[start];
+      const prev=new Map();
+      prev.set(keyOf(start), null);
+
+      while(q.length){
+        const cur=q.shift();
+        if (cur.x===goal.x && cur.y===goal.y) break;
+        for(const nb of neighbors(cur)){
+          if(grid[nb.y][nb.x]===1) continue;
+          const k=keyOf(nb);
+          if(prev.has(k)) continue;
+          prev.set(k, keyOf(cur));
+          q.push(nb);
+        }
+      }
+      if(!prev.has(keyOf(goal))) return null;
+
+      const path=[];
+      let curKey=keyOf(goal);
+      while(curKey){
+        const [x,y]=curKey.split(",").map(Number);
+        path.push({x,y});
+        curKey=prev.get(curKey);
+      }
+      return path.reverse();
+    }
+
+    function stepsFromPath(path){
+      if(!path || path.length<2) return [];
+      const out=[];
+      for(let i=1;i<path.length;i++){
+        const a=path[i-1], b=path[i];
+        if(b.x===a.x+1) out.push("오른쪽으로 1칸");
+        else if(b.x===a.x-1) out.push("왼쪽으로 1칸");
+        else if(b.y===a.y+1) out.push("아래로 1칸");
+        else if(b.y===a.y-1) out.push("위로 1칸");
+      }
+      return out;
+    }
+
+    // 로봇 연동 자리 (지금은 데모)
+    async function sendPathToRobot(path){
+      // 여길 나중에 fetch/websocket/bluetooth로 바꾸면 됨
+      console.log("ROBOT PATH DATA:", path);
+      await new Promise(r=>setTimeout(r, 200));
+      return { ok:true };
+    }
+
+    function setStatus(msg){ elStatus.textContent = msg; }
+
+    function render(){
+      elRobotPos.textContent = `로봇 위치: (${robotPos.x}, ${robotPos.y})`;
+      elDest.textContent = destination ? `목적지: (${destination.x}, ${destination.y})` : "목적지: 미선택";
+
+      const routeSet = new Set((route||[]).map(keyOf));
+      elGrid.innerHTML = "";
+
+      for(let y=0;y<GRID_SIZE;y++){
+        const row=document.createElement("div");
+        row.className="gridrow";
+        for(let x=0;x<GRID_SIZE;x++){
+          const cell=document.createElement("div");
+          cell.className="cell";
+
+          const isBlock = grid[y][x]===1;
+          const isRobot = (robotPos.x===x && robotPos.y===y);
+          const isDest = (destination && destination.x===x && destination.y===y);
+          const isRoute = routeSet.has(`${x},${y}`);
+
+          if(isBlock) cell.classList.add("block");
+          if(isRoute) cell.classList.add("route");
+          if(isRobot) cell.classList.add("robot");
+          if(isDest) cell.classList.add("dest");
+
+          cell.textContent = isRobot ? "R" : isDest ? "D" : isBlock ? "X" : isRoute ? "•" : "";
+
+          cell.onclick = () => {
+            if(isBlock) { alert("장애물 칸이야!"); return; }
+            destination = { x, y };
+            route = null;
+            elStepsBox.style.display = "none";
+            setStatus("목적지 선택됨. '길 안내 시작' 누르면 최단경로 계산 + 로봇 전송(데모)!");
+            render();
+          };
+
+          row.appendChild(cell);
+        }
+        elGrid.appendChild(row);
+      }
+    }
+
+    document.getElementById("startBtn").onclick = async () => {
+      if(!destination){ alert("목적지 먼저 찍어줘!"); return; }
+      const path = shortestPathBFS(grid, robotPos, destination);
+      if(!path){ alert("경로가 없어! 목적지 바꿔봐."); return; }
+
+      route = path;
+      render();
+      setStatus("최단경로 계산 완료. 로봇으로 전송 중...");
+
+      const res = await sendPathToRobot(path);
+      if(res.ok){
+        setStatus("로봇 연동 완료! (데모) 로봇이 이 경로대로 안내한다고 가정.");
+      }else{
+        setStatus("로봇 전송 실패.");
+      }
+
+      const steps = stepsFromPath(path);
+      elSteps.innerHTML = steps.slice(0, 14).map((s,i)=>`${i+1}. ${s}`).join("<br/>") + (steps.length>14 ? "<br/>…(생략)" : "");
+      elStepsBox.style.display = "block";
+    };
+
+    document.getElementById("cancelBtn").onclick = () => {
+      route = null;
+      elStepsBox.style.display = "none";
+      setStatus("길 안내 취소됨.");
+      render();
+    };
+
+    // ====== 모달 (119 / 보호자) ======
+    const modal119 = document.getElementById("modal119");
+    const modalG = document.getElementById("modalG");
+
+    function openModal(m){
+      m.classList.add("show");
+      m.setAttribute("aria-hidden", "false");
+    }
+    function closeModal(m){
+      m.classList.remove("show");
+      m.setAttribute("aria-hidden", "true");
+    }
+
+    document.getElementById("emergencyBtn").onclick = () => openModal(modal119);
+    document.getElementById("close119").onclick = () => closeModal(modal119);
+    document.getElementById("copy119").onclick = async () => {
+      try{ await navigator.clipboard.writeText("119"); alert("119 복사됨"); }
+      catch{ alert("복사 실패(브라우저 설정). 직접 '119' 입력해줘."); }
+    };
+
+    document.getElementById("guardianBtn").onclick = () => openModal(modalG);
+    document.getElementById("closeG").onclick = () => closeModal(modalG);
+
+    // 바깥 클릭하면 닫기
+    modal119.addEventListener("click", (e)=>{ if(e.target===modal119) closeModal(modal119); });
+    modalG.addEventListener("click", (e)=>{ if(e.target===modalG) closeModal(modalG); });
+
+    const gPhone = document.getElementById("gPhone");
+    const gBig = document.getElementById("gBig");
+    const gCall = document.getElementById("gCall");
+    function syncGuardian(){
+      const v = (gPhone.value || "").trim();
+      gBig.textContent = v || "(번호 없음)";
+      gCall.href = v ? `tel:${v}` : "javascript:void(0)";
+    }
+    gPhone.addEventListener("input", syncGuardian);
+    document.getElementById("gCopy").onclick = async () => {
+      const v = (gPhone.value||"").trim();
+      if(!v) return alert("번호가 비어있어!");
+      try{ await navigator.clipboard.writeText(v); alert("번호 복사됨"); }
+      catch{ alert("복사 실패(브라우저 설정). 직접 선택해서 복사해줘."); }
+    };
+    syncGuardian();
+
+    // 최초 렌더
+    setStatus("대기 중");
+    render();
+  </script>
+</body>
+</html>
